@@ -3,9 +3,10 @@ name: CI
 # This repository's own checks: the unit tests in tests/ and actionlint over the
 # workflows. The other workflows here are reusable ones, for callers.
 
+# On feature branches too: a pull request that the pipeline's bot opens doesn't start its own checks.
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
   pull_request:
 
 permissions:

@@ -1,0 +1,17 @@
+name: SDLC Phase Check for this repository
+
+# The caller of sdlc-phase.yml beside this file, for this repository's own features.
+
+on:
+  pull_request:
+    branches: ["feature/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  phase:
+    uses: ly2xxx/.github/.github/workflows/sdlc-phase.yml@main
+    with:
+      # The same test suite as sdlc.yml.
+      test-command: python -m pytest -q

@@ -1,0 +1,58 @@
+name: SDLC Pipeline for this repository
+
+# The pipeline builds its own repository, too. sdlc.yml beside this file is the pipeline itself,
+# the reusable workflow, so the caller that other repositories name sdlc.yml has this name here.
+# It is the template of the sdlc-github plugin; README.md in this folder says how to run it.
+# It calls the pipeline at main, as everybody does: a change is used by the run after its merge.
+
+run-name: "SDLC · ${{ inputs.feature || inputs.idea || github.event.issue.title }} · from ${{ inputs.start || 'issue' }} · ${{ inputs.builder || 'claude' }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      idea:
+        description: "Idea (one line). Starts a new feature, or revises the feature named below."
+        required: false
+      feature:
+        description: "Existing feature folder under sdlc/features. Alone, once built, it runs verify and opens the PR."
+        required: false
+      design:
+        description: "Design sections to build from, e.g. docs/x.md#piece-2 (space-separated). Quoted word for word to Ollama."
+        required: false
+      start:
+        description: "Where to start. auto = intent with an idea, else the first missing document, else the build run."
+        type: choice
+        options: [auto, intent, spec, plan, build]
+        default: auto
+      builder:
+        description: "Who builds at step 4."
+        type: choice
+        options: [claude, human]
+        default: claude
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sdlc:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'sdlc'
+    uses: ly2xxx/.github/.github/workflows/sdlc.yml@main
+    with:
+      idea: ${{ inputs.idea || github.event.issue.title || '' }}
+      feature: ${{ inputs.feature }}
+      design: ${{ inputs.design }}
+      start: ${{ inputs.start }}
+      builder: ${{ inputs.builder }}
+      model: ${{ vars.OLLAMA_MODEL }}
+      think: ${{ vars.OLLAMA_THINK }}
+      ollama-host: ${{ vars.OLLAMA_HOST }}
+      # The whole test suite; it must fail when it finds no tests. npm test for Node.js.
+      test-command: python -m pytest -q
+      build-wait-minutes: 180
+    secrets:
+      OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      SDLC_PR_TOKEN: ${{ secrets.SDLC_PR_TOKEN }}
