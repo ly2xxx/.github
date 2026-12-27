@@ -206,7 +206,9 @@ A revision without `design:` lines keeps the sections the intent already names.
   it. Findings already on the base are listed, not blocking. Accept one with
   `.gitleaksignore` or `.trivyignore`; see
   [`actions/security-scan`](../../actions/security-scan/README.md).
-- **Ollama's review** of the build is advisory. It goes into the pull request.
+- **Ollama's review** of the build is advisory. It goes into the pull request. It
+  gets at most 60,000 characters of the changes, program code first, and says
+  which files it didn't see.
 
 ## Guard rails
 

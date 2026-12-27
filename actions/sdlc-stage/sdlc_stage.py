@@ -1368,6 +1368,39 @@ def wait(args):
 
 # ---------------------------------------------------------------- review
 
+# What has no room in the review's question is what tells a reviewer least: these three, the last one first.
+TEST_FILES = re.compile(r"(^|/)(tests?|__tests__|e2e|fixtures)/|(^|/)(test_[^/]*|[^/]*_test|conftest)\.py$|\.(test|spec)\.\w+$")
+DOC_FILES = re.compile(r"^sdlc/|\.(md|rst|adoc)$")
+GENERATED_FILES = re.compile(r"\.(lock|svg|snap|csv|map)$|\.min\.\w+$|(^|/)(package-lock|npm-shrinkwrap)\.json$|(^|/)pnpm-lock\.yaml$")
+
+
+def review_diff(diff, budget):
+    """(text, cut, missing): the diff as the review gets it, the files it shows in part, and
+    those it doesn't show. A diff that fits stays as it is. Otherwise program code comes first,
+    then tests, documents and generated files, each group from its smallest file up."""
+    if len(diff) <= budget:
+        return diff, [], []
+    files = []
+    for part in re.split(r"^(?=diff --git )", diff + "\n", flags=re.MULTILINE):
+        if part.strip():
+            name = re.match(r'diff --git .* "?b/(.+?)"?\n', part)
+            path = name.group(1) if name else part.splitlines()[0]
+            group = (3 if GENERATED_FILES.search(path) else 1 if TEST_FILES.search(path) else
+                     2 if DOC_FILES.search(path) else 0)
+            files.append((group, len(part), path, part))
+    text, cut, missing = "", [], []
+    for _, size, path, part in sorted(files):
+        room = budget - len(text)
+        if size <= room:
+            text += part
+        elif room > 1000:   # less shows nothing useful
+            text += part[:room].rpartition("\n")[0] + "\n"
+            cut.append(path)
+        else:
+            missing.append(path)
+    return text, cut, missing
+
+
 def review(args):
     """Ollama reads the approved spec and plan and the whole diff, and says
     whether the build does what the spec asks. Advisory: the checks decide."""
@@ -1379,9 +1412,19 @@ def review(args):
     stat = git("diff", "--stat", f"{ref}...HEAD", "--", ".", *skip)
     diff = git("diff", "--no-color", f"{ref}...HEAD", "--", ".", *skip) or \
         fail(f"Nothing changed since {base}, so there is nothing to review.")
-    budget, note = int(env("MAX_CONTEXT_CHARS", "60000")), ""
-    if len(diff) > budget:
-        diff, note = diff[:budget], f"\n\n(The diff is truncated at {budget} characters.)"
+    budget, note, seen = int(env("MAX_CONTEXT_CHARS", "60000")), "", []
+    whole = len(diff)
+    diff, cut, missing = review_diff(diff, budget)
+    if cut or missing:
+        note = (f"\n\n(The diff is truncated at {budget} characters.)\n\n## Changed, but not shown\n"
+                "There was no room for these files. They are part of the change, and the checks ran with them, so "
+                "don't call what they hold missing or untested. Where a behaviour's evidence can only be in one of "
+                "them, mark it ⚠️ and write \"not shown\" with the file's name.\n\n" +
+                "\n".join([f"- `{p}` (only its start is shown)" for p in cut] + [f"- `{p}`" for p in missing]))
+        more = f" and {len(missing) - 10} more" if len(missing) > 10 else ""
+        seen = [f"**This review didn't see everything.** The changes have {whole:,} characters, and a review gets "
+                f"{budget:,}, program code first." + (f" Cut short: {code_list(cut)}." if cut else "") +
+                (f" Not shown: {code_list(missing[:10])}{more}." if missing else ""), ""]
     parts = [read(ACTION_DIR / "prompts" / "review.md")]
     parts += [f"## {s}.md (approved)\n" + approved_text(tag, folder / f"{s}.md") for s in STAGES]
     parts += [f"## Diffstat\n```\n{stat}\n```", f"## Diff\n```diff\n{diff}\n```{note}"]
@@ -1389,7 +1432,7 @@ def review(args):
     text = unfence(chat(model, "\n\n".join(parts), "review"))
     publish("\n".join([f"<!-- sdlc stage=review model={model} -->", "## Ollama review (advisory)", "",
                        f"`{model}` compared the diff with the approved spec and plan. Its review informs the "
-                       "merge but doesn't gate it; the verification above does.", "", text, ""]), args.report)
+                       "merge but doesn't gate it; the verification above does.", "", *seen, text, ""]), args.report)
     set_output(path=args.report or "")
 
 
