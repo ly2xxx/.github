@@ -11,7 +11,7 @@ workflows call it once per job with a `command`; its inputs are in [`action.yml`
 | `freeze` | 4 | Tags the approved documents `sdlc/<feature>/approved` and writes the hand-off for the builder. |
 | `wait` | 4 | Polls the feature branch until `build-log.md` logs every phase. |
 | `verify` | 5 · Phase check | Checks the build against the approved plan (below). |
-| `review` | 5 | Ollama compares the diff with the approved spec and plan. Advisory. |
+| `review` | 5 | Ollama compares the diff with the approved spec and plan. Advisory. A diff longer than `max-context-chars` is shown with program code first, then tests, documents and generated files; the report names what had no room. |
 | `pr` | 6 | Opens or updates the pull request, as a draft if verification failed. |
 | `toolchain` | 5 · Phase check | Reads what the repository is built with (Python; Node.js, its package manager and its workspace packages) for [`project-env`](../project-env/action.yml), which sets it up. The plan stage describes the same setup to the model, with each workspace package's test and type-check commands. |
 
